@@ -13,14 +13,14 @@
 
 ## Setup Guide (Localhost)
 
-You'll first need to install Node.js from either [the Node website](http://nodejs.org) or your distribution's package manager (for \*nix-like systems). Once Node.js is installed, [download the source code of the latest release](https://github.com/open-source-arras/open-source-arras/releases) and extract it. Open the extracted folder in a terminal window and run the following commands in order:S
+You'll first need to install Node.js from either [the Node website](http://nodejs.org) or your distribution's package manager (for \*nix-like systems). Once Node.js is installed, [download the source code of the latest release](https://github.com/open-source-arras/open-source-arras/releases) and extract it. Open the extracted folder in a terminal window and run the following commands in order:
 
 ```sh
 ~$ npm install
 ~$ npm run start
 ```
 
-If there aren't any errors, your server will start up. Go to `localhost:3000` in your favourite web browser (keep the terminal window open, closing it will shut down the server) to play.
+If there aren't any errors, your server will start up. Go to `localhost:3000/index.html` in your favourite web browser (keep the terminal window open, closing it will shut down the server) to play.
 
 After the first install, you may use either `run.bat` (if you're on Windows) or `run.sh` (if you're not) to quickly launch the server without opening the terminal.
 
@@ -34,6 +34,24 @@ To give an account operator access, set the secret `SUKONOE_OPERATOR` token in `
 
 ### Controllable Sandbox bots
 The in-game **Feed Bots** panel supports mobile and desktop. Spawn up to 100 random level-42 damage tanks per batch (up to 1,000 per player and server), then use your aim/fire controls to direct them. Holding alt-fire sends them toward your aim and makes them attack. The panel's **Clear** button removes your swarm.
+
+## Rust/WASM performance core
+The collision grid runs in Rust compiled to WebAssembly (`wasm-core/`), and `destroy()` no longer scans every entity when a bullet dies. Gameplay is identical to the plain JS version; it's just faster with big swarms:
+
+| 1,000 feed bots | JS only | With WASM core |
+|---|---|---|
+| Same team (~15,000 entities) | 858 ms/tick | 252 ms/tick |
+| Mixed teams (~7,200 entities) | 182 ms/tick | 72 ms/tick |
+
+The prebuilt module (`server/lib/wasm/arras_core.wasm`) is included, so `npm run start` uses it automatically, and you don't need Rust installed. If it can't load, the server falls back to the JS grid. To force the JS grid, set `ARRAS_WASM=0`.
+
+| Command | What it does |
+|---|---|
+| `npm run build:wasm` | Rebuilds the WASM after you edit `wasm-core/`. Needs Rust plus `rustup target add wasm32-unknown-unknown`. |
+| `npm run build:dist` | Creates `dist/`, a ready-to-run copy of the server. |
+| `node bench/bench.js sandbox 1000 200 same` | Headless benchmark. Arguments are mode, bots, ticks, and `same` or `mixed` teams. It prints ms per tick and a state hash for parity checks. |
+
+See [WASM_CORE.md](WASM_CORE.md) for details.
 
 ### Travelling between servers (Nexus)
 Copy this code into your server's `properties`:
