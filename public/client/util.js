@@ -3,9 +3,18 @@ import { config } from "./config.js";
 
 // If the server advertises localhost but this page was opened from another address
 // (another device over LAN/Tailscale), connect to the address the page came from.
+// Forwarding hosts put the port in the hostname instead of a port suffix
+// (Codespaces: name-3000.app.github.dev, Gitpod: 3000-name.gitpod.io), so swap
+// that port and drop the suffix, which would otherwise point at the TLS port.
 const resolveServerAddress = addr => {
-    const local = /^(localhost|127\.0\.0\.1)(?=:|$)/;
-    return local.test(addr) && !local.test(location.hostname) ? addr.replace(local, location.hostname) : addr;
+    if (typeof addr !== "string") return addr;
+    const match = /^(?:localhost|127\.0\.0\.1)(?::(\d+))?$/.exec(addr);
+    if (!match || /^(?:localhost|127\.0\.0\.1)$/.test(location.hostname)) return addr;
+    const port = match[1];
+    if (location.port) return port ? `${location.hostname}:${port}` : location.hostname;
+    if (!port) return location.hostname;
+    const leadingPort = location.hostname.replace(/^(\d+)-/, `${port}-`);
+    return leadingPort !== location.hostname ? leadingPort : location.hostname.replace(/-(\d+)(?=\.)/, `-${port}`);
 };
 
 const util = (function() {
@@ -523,4 +532,4 @@ const util = (function() {
     }
 })();
 
-export { util };
+export { util, resolveServerAddress };

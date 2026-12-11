@@ -5,6 +5,8 @@ PERMABAN_FILE = "./permanentBans.json";
 let bans = global.bans || (global.bans = []);
 let permBans = global.permBans || (global.permBans = []);
 global.chatID = 0;
+// Number of numbers each gun contributes to a flattened entity record.
+const GUN_PHOTO_FIELDS = 15;
 
 class socketManager {
     constructor(parent) {
@@ -244,14 +246,16 @@ class socketManager {
         }
         switch (m.shift()) {
             case "k": { // key verification
-                if (m.length > 1) {
+                if (m.length > 2) {
                     socket.kick("Ill-sized key request."); return 1; 
                 }
                 if (socket.status.verified) {
                     socket.kick("Duplicate player spawn attempt."); return 1; 
                 }
-                socket.talk("w", true);
-                if (m.length === 1) {
+                // Optional capability flags: bit 0 = understands delta entity packets.
+                socket.status.deltaEntities = Config.delta_entities && ((m[1] || 0) & 1) === 1;
+                socket.talk("w", true, socket.status.deltaEntities ? 1 : 0);
+                if (m.length >= 1) {
                     let key = m[0].toString().trim();
                     // Use hasOwnProperty to avoid prototype chain lookup
                     socket.permissions = Object.prototype.hasOwnProperty.call(this.permissionsDict, key) ? this.permissionsDict[key] : undefined;
@@ -1544,11 +1548,11 @@ class socketManager {
                 /*  7 */ data.size,
                 /*  8 */ data.facing,
                 /*  9 */ data.vfacing,
-                /* 11 */ data.layer,
-                /* 12 */ data.color,
-                /* 14 */ Math.ceil(65535 * data.health),
-                /* 15 */ Math.round(65535 * data.shield),
-                /* 16 */ Math.round(255 * data.alpha)
+                /* 10 */ data.layer,
+                /* 11 */ data.color,
+                /* 12 */ Math.ceil(65535 * data.health),
+                /* 13 */ Math.round(65535 * data.shield),
+                /* 14 */ Math.round(255 * data.alpha)
             );
         } else {
             output.push(
@@ -1564,17 +1568,17 @@ class socketManager {
                 /* 10 */ data.twiggle,
                 /* 11 */ data.layer,
                 /* 12 */ data.color,
-                /* 14 */ data.borderless,
-                /* 15 */ data.drawFill,
-                /* 16 */ data.invuln,
-                /* 17 */ Math.ceil(65535 * data.health),
-                /* 18 */ Math.round(65535 * data.shield),
-                /* 19 */ Math.round(255 * data.alpha)
+                /* 13 */ data.borderless,
+                /* 14 */ data.drawFill,
+                /* 15 */ data.invuln,
+                /* 16 */ Math.ceil(65535 * data.health),
+                /* 17 */ Math.round(65535 * data.shield),
+                /* 18 */ Math.round(255 * data.alpha)
             );
             if (data.type & 0x04) {
                 output.push(
-                    /* 17 */ data.name,
-                    /* 18 */ data.score
+                    /* 19 */ data.name,
+                    /* 20 */ data.score
                 );
             }
         };
@@ -1590,6 +1594,200 @@ class socketManager {
         for (let i = 0; i < data.turrets.length; i++) output.push(...this.flatten(data.turrets[i]));
         // Return it
         return output;
+    }
+
+    // Builds the created/changed/removed sections of a "u" packet for a view.
+    // `sent` holds the last flattened record sent for each entity id.
+    buildEntityDelta(msg, visible, sent) {
+        let created = this.dCreated || (this.dCreated = []);
+        let changed = this.dChanged || (this.dChanged = []);
+        let removed = this.dRemoved || (this.dRemoved = []);
+        let seen = this.dSeen || (this.dSeen = new Set());
+        created.length = 0;
+        changed.length = 0;
+        removed.length = 0;
+        seen.clear();
+        let changedCount = 0;
+
+        for (let i = 0; i < visible.length; i++) {
+            let data = visible[i];
+            // Top level turrets/props carry no id, always send them in full.
+            if (data[0] & 0x01) {
+                created.push(data);
+                continue;
+            }
+            let id = data[1];
+            seen.add(id);
+            let prev = sent.get(id);
+            if (prev === undefined || prev[0] !== data[0] || prev[2] !== data[2]) {
+                // New entity, or its class changed: send it whole.
+                created.push(data);
+                sent.set(id, data.slice());
+            } else if (this.diffEntity(prev, data, changed)) {
+                changedCount++;
+                sent.set(id, data.slice());
+            }
+        }
+        // Anything we sent before and no longer see is gone from this view.
+        for (let id of sent.keys()) {
+            if (!seen.has(id)) removed.push(id);
+        }
+        for (let i = 0; i < removed.length; i++) sent.delete(removed[i]);
+
+        msg.push(created.length);
+        for (let i = 0; i < created.length; i++) {
+            let data = created[i];
+            for (let j = 0; j < data.length; j++) msg.push(data[j]);
+        }
+        msg.push(changedCount);
+        for (let i = 0; i < changed.length; i++) msg.push(changed[i]);
+        msg.push(removed.length);
+        for (let i = 0; i < removed.length; i++) msg.push(removed[i]);
+    }
+
+    // Compares two flattened records and appends `id, mask, values` to `out`
+    // when anything tracked changed. Returns whether a record was appended.
+    diffEntity(prev, now, out) {
+        const type = now[0];
+        const limited = (type & 0x10) !== 0;
+        let mask = 0;
+        if (prev[3] !== now[3] || prev[4] !== now[4]) mask |= 0x0001;
+        if (prev[5] !== now[5] || prev[6] !== now[6]) mask |= 0x0002;
+        if (prev[7] !== now[7]) mask |= 0x0004;
+        const stopped = Math.abs(now[5]) + Math.abs(now[6]) <= 1;
+        if (prev[8] !== now[8] || (!stopped && prev[9] !== now[9])) mask |= 0x0008;
+        if (limited) {
+            if (prev[12] !== now[12] || prev[13] !== now[13]) mask |= 0x0010;
+            if (prev[14] !== now[14]) mask |= 0x0020;
+            if (prev[11] !== now[11]) mask |= 0x0080;
+            if (prev[10] !== now[10]) mask |= 0x0400;
+        } else {
+            if (prev[16] !== now[16] || prev[17] !== now[17]) mask |= 0x0010;
+            if (prev[18] !== now[18]) mask |= 0x0020;
+            if (prev[10] !== now[10] || prev[13] !== now[13] || prev[14] !== now[14] || prev[15] !== now[15]) mask |= 0x0040;
+            if (prev[12] !== now[12]) mask |= 0x0080;
+            if (prev[11] !== now[11]) mask |= 0x0400;
+            if (type & 0x04) {
+                if (prev[19] !== now[19]) mask |= 0x0100;
+                if (prev[20] !== now[20]) mask |= 0x0200;
+            }
+        }
+        // Guns come next. Only send the fields that actually changed per gun.
+        const gunStart = limited ? 15 : ((type & 0x04) ? 21 : 19);
+        const gunLen = now[gunStart];
+        const countChanged = prev[gunStart] !== gunLen;
+        let anyGunChanged = countChanged;
+        if (!anyGunChanged) {
+            for (let g = 0; g < gunLen; g++) {
+                const off = gunStart + 1 + g * GUN_PHOTO_FIELDS;
+                for (let f = 0; f < GUN_PHOTO_FIELDS; f++) {
+                    if (prev[off + f] !== now[off + f]) {
+                        anyGunChanged = true; break; 
+                    }
+                }
+                if (anyGunChanged) break;
+            }
+        }
+        if (anyGunChanged) mask |= 0x0800;
+        // Turret records are inlined into the tail, so the whole tail is the block.
+        const turretStart = gunStart + 1 + gunLen * GUN_PHOTO_FIELDS;
+        const turretsChanged = prev.length !== now.length || prev[turretStart] !== now[turretStart] || !this.sameRange(prev, now, turretStart + 1, now.length);
+        if (turretsChanged) mask |= 0x1000;
+        if (mask === 0) return false;
+
+        out.push(now[1], mask);
+        if (mask & 0x0001) out.push(now[3], now[4]);
+        if (mask & 0x0002) out.push(now[5], now[6]);
+        if (mask & 0x0004) out.push(now[7]);
+        if (mask & 0x0008) out.push(now[8], now[9]);
+        if (mask & 0x0010) out.push(limited ? now[12] : now[16], limited ? now[13] : now[17]);
+        if (mask & 0x0020) out.push(limited ? now[14] : now[18]);
+        if (mask & 0x0040) out.push((now[10] ? 1 : 0) | (now[15] ? 2 : 0) | (now[13] ? 4 : 0) | (now[14] ? 8 : 0));
+        if (mask & 0x0080) out.push(limited ? now[11] : now[12]);
+        if (mask & 0x0100) out.push(now[19]);
+        if (mask & 0x0200) out.push(now[20]);
+        if (mask & 0x0400) out.push(limited ? now[10] : now[11]);
+        if (mask & 0x0800) {
+            out.push(gunLen);
+            for (let g = 0; g < gunLen; g++) {
+                const off = gunStart + 1 + g * GUN_PHOTO_FIELDS;
+                let gunMask = 0;
+                if (countChanged || g >= prev[gunStart]) {
+                    gunMask = (1 << GUN_PHOTO_FIELDS) - 1;
+                } else {
+                    for (let f = 0; f < GUN_PHOTO_FIELDS; f++) {
+                        if (prev[off + f] !== now[off + f]) gunMask |= (1 << f);
+                    }
+                    if (gunMask & 1) gunMask |= 1 << 1;
+                }
+                out.push(gunMask);
+                for (let f = 0; f < GUN_PHOTO_FIELDS; f++) {
+                    if (gunMask & (1 << f)) out.push(now[off + f]);
+                }
+            }
+        }
+        if (mask & 0x1000) {
+            const count = now[turretStart];
+            out.push(count);
+            if (prev[turretStart] !== count) {
+                // Turret layout changed: resend every turret in full.
+                for (let k = 0, q = turretStart + 1; k < count; k++) {
+                    const end = this.recordEnd(now, q);
+                    out.push(2);
+                    for (let j = q; j < end; j++) out.push(now[j]);
+                    q = end;
+                }
+            } else {
+                // Same layout: skip identical turrets, send only a new facing
+                // for turrets that merely rotated, full records for the rest.
+                const prevTurretStart = gunStart + 1 + prev[gunStart] * GUN_PHOTO_FIELDS;
+                let p = prevTurretStart + 1, q = turretStart + 1;
+                for (let k = 0; k < count; k++) {
+                    const pe = this.recordEnd(prev, p), qe = this.recordEnd(now, q);
+                    if (qe - q === pe - p && this.spansEqual(prev, p, now, q, qe - q)) {
+                        out.push(0);
+                    } else if (
+                        now[q] & 0x01 && qe - q === pe - p && prev[p] === now[q] &&
+                        this.spansEqual(prev, p + 2, now, q + 2, qe - q - 2)
+                    ) {
+                        out.push(1, now[q + 1]);
+                    } else {
+                        out.push(2);
+                        for (let j = q; j < qe; j++) out.push(now[j]);
+                    }
+                    p = pe; q = qe;
+                }
+            }
+        }
+        return true;
+    }
+
+    // True when every value in `[from, to)` is identical between the two records.
+    sameRange(a, b, from, to) {
+        for (let i = from; i < to; i++) {
+            if (a[i] !== b[i]) return false;
+        }
+        return true;
+    }
+
+    // End offset (exclusive) of one flattened record starting at `from`:
+    // type + fields + guns + nested turrets, mirroring flatten().
+    recordEnd(a, from) {
+        let i = from + 1;
+        const type = a[from];
+        i += (type & 0x01) ? 11 : ((type & 0x10) ? 14 : 18 + ((type & 0x04) ? 2 : 0));
+        i += 1 + a[i] * GUN_PHOTO_FIELDS;
+        const turrets = a[i++];
+        for (let k = 0; k < turrets; k++) i = this.recordEnd(a, i);
+        return i;
+    }
+
+    // True when prev[p..p+len) and now[q..q+len) hold identical values.
+    spansEqual(prev, p, now, q, len) {
+        for (let j = 0; j < len; j++) {
+            if (prev[p + j] !== now[q + j]) return false;
+        }
+        return true;
     }
 
     getInvisEntityAlpha(player, other, canSeeInvisible = false) {
@@ -1720,6 +1918,8 @@ class socketManager {
         };
         let lastVisibleUpdate = 0;
         let nearby = new Map();
+        let msg = [];
+        let sent = socket.status.entitySent || (socket.status.entitySent = new Map());
         let o = {
             socket,
             getNearby: () => nearby,
@@ -1861,8 +2061,6 @@ class socketManager {
                         this.sendMockup(index, socket);
                     }
                 }
-                // Spread it for upload
-                const view = [].concat(...visible);
                 if (!Config.load_all_mockups) {
                     for (let upgrade of (player.body?.upgrades || [])) {
                         if (player.body.skill.level >= upgrade.level) {
@@ -1880,8 +2078,10 @@ class socketManager {
                 } else {
                     // Update the gui
                     player.gui.update();
-                    // Send it to the player
-                    socket.talk(
+                    // Build the packet as an array so we never spread thousands
+                    // of entity values into a function call.
+                    msg.length = 0;
+                    msg.push(
                         "u",
                         lastCycle,
                         camera.x,
@@ -1889,11 +2089,23 @@ class socketManager {
                         fovNow,
                         camera.vx,
                         camera.vy,
-                        camera.scoping,
-                        ...player.gui.publish(),
-                        visible.length,
-                        ...view
+                        camera.scoping
                     );
+                    const gui = player.gui.publish();
+                    if (gui) {
+                        for (let i = 0; i < gui.length; i++) msg.push(gui[i]);
+                    }
+                    if (socket.status.deltaEntities) {
+                        this.buildEntityDelta(msg, visible, sent);
+                    } else {
+                        // Full snapshot for clients without delta support.
+                        msg.push(visible.length);
+                        for (let i = 0; i < visible.length; i++) {
+                            let data = visible[i];
+                            for (let j = 0; j < data.length; j++) msg.push(data[j]);
+                        }
+                    }
+                    socket.talkArr(msg);
                 }
                 logs.network.mark();
             }
@@ -2306,6 +2518,11 @@ class socketManager {
                 socket.send(protocol.encode(message), { binary: true });
             }
         };
+        socket.talkArr = (message) => {
+            if (socket.readyState === socket.OPEN) {
+                socket.send(protocol.encode(message), { binary: true });
+            }
+        };
         socket.ban = (reason) => this.ban(socket, reason);
         socket.permaban = (reason) => this.permaban(socket, reason);
         socket.lastWords = (...message) => {
@@ -2373,6 +2590,7 @@ class socketManager {
             readyToSpawn: true,
             hasOperator: false,
             readyToBroadcast: false,
+            deltaEntities: false,
             mockupData: socket.initMockupList(),
             lastHeartbeat: util.time()
         };  

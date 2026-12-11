@@ -9,6 +9,7 @@ module.exports = {
 
     // Server
     visible_list_interval: 250, // How often to update the list of the entities that players can see. Has effects of when entities are activated.
+    delta_entities: true, // Send entity updates as created/changed/removed lists instead of a full snapshot every packet.
     startup_logs: true, // Enable detailed startup logs and log speed loop warnings in the terminal
     load_all_mockups: false, // Set to true if you want every mockup to be loaded when the server starts. May noticeably slow down server startup.
     editor: true, // Enable the editor at '[host]/ext/editor'.
