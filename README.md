@@ -35,24 +35,6 @@ To give an account operator access, set the secret `SUKONOE_OPERATOR` token in `
 ### Controllable Sandbox bots
 The in-game **Feed Bots** panel supports mobile and desktop. Spawn up to 100 random level-42 damage tanks per batch (up to 1,000 per player and server), then use your aim/fire controls to direct them. Holding alt-fire sends them toward your aim and makes them attack. The panel's **Clear** button removes your swarm.
 
-## Rust/WASM performance core
-The collision grid runs in Rust compiled to WebAssembly (`wasm-core/`), and `destroy()` no longer scans every entity when a bullet dies. Gameplay is identical to the plain JS version; it's just faster with big swarms:
-
-| 1,000 feed bots | JS only | With WASM core |
-|---|---|---|
-| Same team (~15,000 entities) | 858 ms/tick | 252 ms/tick |
-| Mixed teams (~7,200 entities) | 182 ms/tick | 72 ms/tick |
-
-The prebuilt module (`server/lib/wasm/arras_core.wasm`) is included, so `npm run start` uses it automatically, and you don't need Rust installed. If it can't load, the server falls back to the JS grid. To force the JS grid, set `ARRAS_WASM=0`.
-
-| Command | What it does |
-|---|---|
-| `npm run build:wasm` | Rebuilds the WASM after you edit `wasm-core/`. Needs Rust plus `rustup target add wasm32-unknown-unknown`. |
-| `npm run build:dist` | Creates `dist/`, a ready-to-run copy of the server. |
-| `node bench/bench.js sandbox 1000 200 same` | Headless benchmark. Arguments are mode, bots, ticks, and `same` or `mixed` teams. It prints ms per tick and a state hash for parity checks. |
-
-See [WASM_CORE.md](WASM_CORE.md) for details.
-
 ### Travelling between servers (Nexus)
 Copy this code into your server's `properties`:
 ```js
@@ -73,6 +55,24 @@ server_travel: [
 
 > [!NOTE]
 > Make sure to set `allow_server_travel` to true in your destination server's `properties`.
+
+## Rust/WASM performance core
+The collision grid runs in Rust compiled to WebAssembly (`wasm-core/`), and `destroy()` no longer scans every entity when a bullet dies. Gameplay is identical to the plain JS version; it's just faster with big swarms:
+
+| 1,000 feed bots | JS only | With WASM core |
+|---|---|---|
+| Same team (~15,000 entities) | 858 ms/tick | 252 ms/tick |
+| Mixed teams (~7,200 entities) | 182 ms/tick | 72 ms/tick |
+
+The prebuilt module (`server/lib/wasm/arras_core.wasm`) is included, so `npm run start` uses it automatically, and you don't need Rust installed. If it can't load, the server falls back to the JS grid. To force the JS grid, set `ARRAS_WASM=0`.
+
+| Command | What it does |
+|---|---|
+| `npm run build:wasm` | Rebuilds the WASM after you edit `wasm-core/`. Needs Rust plus `rustup target add wasm32-unknown-unknown`. |
+| `npm run build:dist` | Creates `dist/`, a ready-to-run copy of the server. |
+| `node bench/bench.js sandbox 1000 200 same` | Headless benchmark. Arguments are mode, bots, ticks, and `same` or `mixed` teams. It prints ms per tick and a state hash for parity checks. |
+
+See [WASM_CORE.md](WASM_CORE.md) for details.
 
 ## Other Links
 - [Stoat](https://stt.gg/S4tqfeAK)
