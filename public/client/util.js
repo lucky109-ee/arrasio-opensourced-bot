@@ -1,6 +1,13 @@
 import { global } from "./global.js";
 import { config } from "./config.js";
 
+// If the server advertises localhost but this page was opened from another address
+// (another device over LAN/Tailscale), connect to the address the page came from.
+const resolveServerAddress = addr => {
+    const local = /^(localhost|127\.0\.0\.1)(?=:|$)/;
+    return local.test(addr) && !local.test(location.hostname) ? addr.replace(local, location.hostname) : addr;
+};
+
 const util = (function() {
     return {
         submitToLocalStorage: name => {
@@ -15,7 +22,7 @@ const util = (function() {
         },
         pullJSON: fileName => {
             return new Promise((resolve, reject) => {
-                const url = `${location.protocol}//${window.serverAdd}/${fileName}.json`;
+                const url = `${location.protocol}//${resolveServerAddress(window.serverAdd)}/${fileName}.json`;
                 fetch(url).then(response => response.json()).then(json => {
                     resolve(json);
                 }).catch(error => {

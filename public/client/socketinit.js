@@ -2,6 +2,13 @@ import { global } from "./global.js";
 import { util } from "./util.js";
 import { config } from "./config.js";
 import { protocol } from "./protocol.js";
+// If the server advertises localhost but this page was opened from another address
+// (another device over LAN/Tailscale), connect to the address the page came from.
+const resolveServerAddress = addr => {
+    const local = /^(localhost|127\.0\.0\.1)(?=:|$)/;
+    return local.test(addr) && !local.test(location.hostname) ? addr.replace(local, location.hostname) : addr;
+};
+
 window.fakeLagMS = 0;
 var sync = [];
 var clockDiff = 0;
@@ -1272,7 +1279,7 @@ let incoming = async function(message, socket) {
 }
 const socketInit = () => {
     window.resizeEvent();
-    let socket = new WebSocket(protocols[location.protocol] + global.serverAdd);
+    let socket = new WebSocket(protocols[location.protocol] + resolveServerAddress(global.serverAdd));
     // Set up our socket
     socket.binaryType = "arraybuffer";
     socket.open = false;
