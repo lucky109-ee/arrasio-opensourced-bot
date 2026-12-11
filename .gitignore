@@ -5,3 +5,5 @@ node_modules/
 server/.env
 server/permanentBans.json
 *.log
+dist/
+wasm-core/target/

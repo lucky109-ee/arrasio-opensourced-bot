@@ -1,6 +1,6 @@
 // Global Variables (These must come before we import from the modules folder.)
 let EventEmitter = require("events");
-const HashGrid = require("../lib/hashgrid.js");
+const { createGrid } = require("../lib/wasmGrid.js");
 global.Events = new EventEmitter();
 global.Config = require("../config.js");
 
@@ -8,7 +8,7 @@ global.ran = require("../lib/random.js");
 global.util = require("../lib/util.js");
 global.protocol = require("../lib/fasttalk.js");
 global.mazeGenerator = require("../miscFiles/mazeGenerator.js");
-global.grid = new HashGrid(7);
+global.grid = createGrid(7); // Rust/WASM collision grid (falls back to lib/hashgrid.js)
 global.cannotRespawn = false;
 global.mockupData = [];
 global.mockupMap = {};

@@ -3,7 +3,10 @@
   "version": "2.1.1.2",
   "main": "index.js",
   "scripts": {
-    "start": "node --no-lazy index"
+    "start": "node --no-lazy index",
+    "build:wasm": "node scripts/build-wasm.js",
+    "build:dist": "node scripts/build-dist.js",
+    "bench": "node bench/bench.js"
   },
   "dependencies": {
     "ws": "^8.18.3"

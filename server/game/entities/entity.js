@@ -1336,7 +1336,7 @@ class Entity extends EventEmitter {
         // Remove from parent lists if needed
         if (this.parent != null) util.remove(this.parent.children, this.parent.children.indexOf(this));
         // Kill all of its children
-        for (const instance of entities.values()) {
+        forEachDestroyCandidate(this, instance => {
             if (instance.source.id === this.id || instance.parentID == this.id) {
                 if (instance.settings.persistsAfterDeath) {
                     instance.source = instance;
@@ -1355,7 +1355,7 @@ class Entity extends EventEmitter {
                     targetableEntities.delete(instance.id);
                 }
             }
-        };
+        });
         // Remove everything bound to it
         for (const turret of this.turrets.values()) {
             turret.destroy();

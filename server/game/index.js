@@ -270,9 +270,7 @@ class gameHandler {
             const collisionStart = performance.now();
             const timeCollision = consoleSample && !timedCollision;
             if (timeCollision) { console.time("collision"); timedCollision = true; }
-            for (const other of grid.query(instance.minX, instance.minY, instance.maxX, instance.maxY).values()) {
-                this.collide(instance, other);
-            }
+            grid.collideWith(instance, instance.minX, instance.minY, instance.maxX, instance.maxY, this.collide);
             if (instance.isInGrid) grid.insert(instance, instance.minX, instance.minY, instance.maxX, instance.maxY);
             if (timeCollision) console.timeEnd("collision");
             logs.collide.mark();

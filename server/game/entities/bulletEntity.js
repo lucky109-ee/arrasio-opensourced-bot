@@ -515,7 +515,7 @@ class bulletEntity { // Basically an (Entity) but with heavy limitations to impr
         // Remove from parent lists if needed
         if (this.parent != null) util.remove(this.parent.children, this.parent.children.indexOf(this));
         // Kill all of its children
-        for (const instance of entities.values()) {
+        forEachDestroyCandidate(this, instance => {
             if (instance.source.id === this.id) {
                 if (instance.settings.persistsAfterDeath) {
                     instance.source = instance;
@@ -532,7 +532,7 @@ class bulletEntity { // Basically an (Entity) but with heavy limitations to impr
                     instance.master = instance;
                 }
             }
-        }
+        });
         // Clear all of the gun bullet children
         for (const gun of this.guns.values()) {
             for (const bullet of gun.bulletchildren) {

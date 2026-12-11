@@ -10,6 +10,7 @@ const requires = [
     // Controllers
     "../miscFiles/controllers.js", // The AI of the game.
     // Entities
+    "../game/entities/refTracking.js", // Reference counts so destroy() can skip scanning every entity.
     "../game/entities/vector.js", // Define a vector. Required By Entity.js.
     "../game/entities/skills.js", // Define skills. Required By Entity.js.
     "../game/entities/gun.js", // Define gun to make guns to work. Required By Entity.js.
@@ -31,6 +32,9 @@ for (let file of requires) {
     const module = require(file);
     for (let key in module) if (module.hasOwnProperty(key)) global[key] = module[key];
 }
+
+// Track master/source/parent references on everything that lives in the entities map.
+global.installRefTracking(global.Entity, global.bulletEntity);
 
 // Define room loader
 let fs = require("fs"),
